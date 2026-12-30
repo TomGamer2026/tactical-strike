@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tactical Strike — Prototype 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#eef6fa;font:14px system-ui;overflow:hidden}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;padding:12px}
+#top{display:flex;justify-content:space-between;font-weight:700;text-shadow:0 2px 5px #000}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:25px;text-shadow:0 1px 5px #000}
+#hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#07131dcc;padding:7px 12px;border-radius:12px;font-size:12px;white-space:nowrap}
+#joy{position:fixed;left:20px;bottom:30px;width:124px;height:124px;border-radius:50%;background:#c9e6ff22;border:2px solid #d5ecff66;touch-action:none}
+#knob{position:absolute;left:37px;top:37px;width:46px;height:46px;border-radius:50%;background:#d8efff99;border:2px solid #fff9}
+#look{position:fixed;right:0;top:0;width:56%;height:72%;touch-action:none}
+#fire{position:fixed;right:25px;bottom:40px;width:82px;height:82px;border-radius:50%;border:2px solid #fff9;background:#16a5d5cc;color:white;font-weight:900;font-size:15px}
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,390px);max-height:85vh;overflow:auto;background:#101d2aee;border:1px solid #8bc7e966;border-radius:18px;padding:20px;text-align:center;box-shadow:0 12px 50px #0009}
+#panel h1{margin:0 0 5px;font-size:25px;letter-spacing:2px}#panel p{color:#c4d6e5;line-height:1.45}
+button{cursor:pointer}#start{background:#087eb4;color:white;border:0;border-radius:12px;padding:12px 25px;font-weight:800;font-size:16px}
+#settings{margin-top:13px;text-align:left;background:#ffffff0b;padding:12px;border-radius:12px}
+label{display:flex;justify-content:space-between;gap:12px;margin:9px 0;color:#d9e8f4}input[type=range]{width:120px}
+#note{font-size:11px;color:#a8c0d2}
+@media(min-width:800px){#joy{width:140px;height:140px}#knob{left:44px;top:44px}#hint{bottom:18px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="top"><span>TACTICAL STRIKE · PROTOTYPE 3D</span><span id="score">CIBLES : 0</span></div><div id="cross">+</div><div id="hint">Joystick : bouger · Glisser à droite : regarder · TIR : viser les drones</div></div>
+<div id="look"></div><div id="joy"><div id="knob"></div></div><button id="fire">TIR</button>
+<div id="panel"><h1>TACTICAL STRIKE</h1><p>Prototype FPS mobile en 3D procédurale.<br>Explore un terrain accidenté et touche les drones lumineux.</p>
+<button id="start">JOUER</button>
+<div id="settings"><b>RÉGLAGES GRAPHIQUES</b>
+<label>Relief <input id="relief" type="range" min="1" max="4" value="3"></label>
+<label>Brouillard <input id="fog" type="range" min="0" max="100" value="38"></label>
+<label>Étalonnage <select id="grade"><option value="0">Naturel</option><option value="1">Froid</option><option value="2">Chaud</option><option value="3">Cinématique</option></select></label>
+<label>Motion blur <input id="blur" type="checkbox"></label>
+<label>Particules <input id="particles" type="checkbox" checked></label>
+<label>Ombres douces <input id="shadows" type="checkbox" checked></label>
+</div><p id="note">Démo WebGL autonome. Les effets sont des approximations légères pour garder de bonnes performances sur téléphone.</p></div>
+<script>
+(()=>{
+const canvas=document.querySelector('#game'),gl=canvas.getContext('webgl',{antialias:true,alpha:false});
+if(!gl){document.querySelector('#panel').innerHTML='<h2>WebGL indisponible</h2><p>Ce navigateur ne prend pas en charge WebGL.</p>';return;}
+const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 mvp;uniform mat4 model;varying vec3 N;varying vec3 world;void main(){vec4 w=model*vec4(p,1.);world=w.xyz;N=mat3(model)*n;gl_Position=mvp*vec4(p,1.);}`;
+const fs=`precision mediump float;varying vec3 N;varying vec3 world;uniform vec3 color;uniform vec3 eye;uniform float fog;uniform float time;uniform float water;void main(){float l=.38+.62*max(dot(normalize(N),normalize(vec3(-.4,.85,.25))),0.);float ao=.88+.12*abs(normalize(N).y);vec3 c=color*l*ao;if(water>.5){c=mix(c,vec3(.035,.28,.36),.34);c+=.035*sin(world.x*3.+time)*sin(world.z*4.+time*.7);}float d=length(world-eye);float f=clamp(exp(-fog*d*.018),0.,1.);vec3 sky=vec3(.34,.52,.62);gl_FragColor=vec4(mix(sky,c,f),1.);}`;
+function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s;}
+let prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
+const loc={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),mvp:gl.getUniformLocation(prog,'mvp'),model:gl.getUniformLocation(prog,'model'),color:gl.getUniformLocation(prog,'color'),eye:gl.getUniformLocation(prog,'eye'),fog:gl.getUniformLocation(prog,'fog'),time:gl.getUniformLocation(prog,'time'),water:gl.getUniformLocation(prog,'water')};
+function matMul(a,b){let o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+function perspective(f,a,n,far){let t=1/Math.tan(f/2),o=new Float32Array(16);o[0]=t/a;o[5]=t;o[10]=(far+n)/(n-far);o[11]=-1;o[14]=2*far*n/(n-far);return o}
+function view(x,y,z,yaw,pitch){let cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);let fx=sy*cp,fy=sp,fz=-cy*cp;let rx=cy,rz=sy;let ux=-sy*sp,uy=cp,uz=cy*sp;return new Float32Array([rx,ux,-fx,0,0,uy,-fy,0,rz,uz,-fz,0,-(rx*x+rz*z),-(ux*x+uy*y+uz*z),fx*x+fy*y+fz*z,1])}
+function buffer(data){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);return b}
+function mesh(verts,norms,indices){return {v:buffer(verts),n:buffer(norms),i:(()=>{let b=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);return b})(),count:indices.length}}
+function drawMesh(m,model,color,water=0){gl.bindBuffer(gl.ARRAY_BUFFER,m.v);gl.enableVertexAttribArray(loc.p);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,m.n);gl.enableVertexAttribArray(loc.n);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.i);let mvp=matMul(proj,matMul(vw,model));gl.uniformMatrix4fv(loc.model,false,model);gl.uniformMatrix4fv(loc.mvp,false,mvp);gl.uniform3fv(loc.color,color);gl.uniform1f(loc.water,water);gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0)}
+function ident(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])}
+function translate(x,y,z,sx=1,sy=1,sz=1){return new Float32Array([sx,0,0,0,0,sy,0,0,0,0,sz,0,x,y,z,1])}
+function terrain(){let verts=[],norms=[],idx=[],N=55,S=22;let amp=Number(document.querySelector('#relief').value)*.48;function height(x,z){return amp*(Math.sin(x*.48)*Math.cos(z*.37)+.42*Math.sin(z*.9+x*.23)+.2*Math.cos(x*1.5-z*.8));}for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){let x=(i/N-.5)*S,z=(j/N-.5)*S,y=height(x,z);verts.push(x,y,z);let dx=height(x+.04,z)-height(x-.04,z),dz=height(x,z+.04)-height(x,z-.04);let l=Math.hypot(dx,.08,dz);norms.push(-dx/l,.08/l,-dz/l)}for(let j=0;j<N;j++)for(let i=0;i<N;i++){let a=j*(N+1)+i,b=a+N+1;idx.push(a,b,a+1,a+1,b,b+1)}return mesh(verts,norms,idx)}
+let ground=terrain();let cube=(()=>{let v=[],n=[],ix=[];let faces=[[[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],[[0,0,-1],[[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5],[.5,-.5,-.5]]],[[0,1,0],[[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],[[0,-1,0],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]]],[[1,0,0],[[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]]],[[-1,0,0],[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]]]];faces.forEach((f,k)=>{let base=v.length/3;f[1].forEach(p=>{v.push(...p);n.push(...f[0])});ix.push(base,base+1,base+2,base,base+2,base+3)});return mesh(v,n,ix)})();
+let trees=[];for(let i=0;i<38;i++){let x=(Math.random()-.5)*19,z=(Math.random()-.5)*19;if(Math.hypot(x,z)>3)trees.push([x,z])}
+let drones=Array.from({length:9},()=>({x:(Math.random()-.5)*13,z:-3-Math.random()*12,y:1.1+Math.random()*1.7,alive:true}));
+let x=0,y=1.7,z=5,yaw=0,pitch=0,score=0,active=false,last=0,joyX=0,joyY=0,particles=Array.from({length:90},()=>({x:(Math.random()-.5)*20,y:Math.random()*4,z:(Math.random()-.5)*20,s:Math.random()*2}));
+let proj,vw;
+function resize(){let d=Math.min(devicePixelRatio||1,1.6);canvas.width=innerWidth*d;canvas.height=innerHeight*d;gl.viewport(0,0,canvas.width,canvas.height);proj=perspective(1.05,canvas.width/canvas.height,.08,65)}addEventListener('resize',resize);resize();
+function groundY(a,b){let amp=Number(document.querySelector('#relief').value)*.48;return amp*(Math.sin(a*.48)*Math.cos(b*.37)+.42*Math.sin(b*.9+a*.23)+.2*Math.cos(a*1.5-b*.8))}
+function render(t){if(!active)return;let dt=Math.min(.04,(t-last)/1000||.016);last=t;
+let fwd=-joyY*dt*3.1,side=joyX*dt*3.1;x+=Math.sin(yaw)*fwd+Math.cos(yaw)*side;z-=Math.cos(yaw)*fwd-Math.sin(yaw)*side;y=1.65+groundY(x,z);
+vw=view(x,y,z,yaw,pitch);gl.clearColor(.3,.48,.6,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+gl.uniform3f(loc.eye,x,y,z);gl.uniform1f(loc.fog,Number(document.querySelector('#fog').value)/100);gl.uniform1f(loc.time,t*.001);
+let grade=Number(document.querySelector('#grade').value);let base=grade===1?[.37,.48,.56]:grade===2?[.55,.43,.29]:grade===3?[.42,.48,.47]:[.34,.46,.32];drawMesh(ground,ident(),base);
+trees.forEach(([tx,tz])=>{let gy=groundY(tx,tz);drawMesh(cube,translate(tx,gy+.65,tz,.32,1.3,.32),[.25,.17,.1]);drawMesh(cube,translate(tx,gy+1.65,tz,1.4,1.5,1.4),[.08,.27,.16])});
+/* flooded low basin and water plane */drawMesh(cube,translate(3,-.08,-5,6,.12,5),[.07,.3,.38],1);
+drones.forEach(d=>{if(!d.alive)return;let bob=Math.sin(t*.002+d.x)*.12;drawMesh(cube,translate(d.x,d.y+bob,d.z,.55,.55,.55),[.08,.8,.95]);drawMesh(cube,translate(d.x,d.y+.36+bob,d.z,.2,.08,.2),[.8,.98,1])});
+if(document.querySelector('#particles').checked){gl.disable(gl.DEPTH_TEST);particles.forEach(q=>{q.y+=dt*.15;if(q.y>4)q.y=0;drawMesh(cube,translate(q.x+Math.sin(t*.0003+q.s),q.y,q.z,.025,.025,.025),[.8,.9,1])});gl.enable(gl.DEPTH_TEST)}
+document.querySelector('#score').textContent='CIBLES : '+score;requestAnimationFrame(render)}
+function start(){document.querySelector('#panel').style.display='none';active=true;last=performance.now();requestAnimationFrame(render)}
+document.querySelector('#start').onclick=start;
+let joy=document.querySelector('#joy'),knob=document.querySelector('#knob');function joySet(e){let r=joy.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,m=Math.hypot(dx,dy),k=Math.min(39,m);joyX=m?dx/m*k/39:0;joyY=m?dy/m*k/39:0;knob.style.left=(39+joyX*39)+'px';knob.style.top=(39+joyY*39)+'px'}joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joySet(e)};joy.onpointermove=e=>{if(e.buttons)joySet(e)};function joyOff(){joyX=joyY=0;knob.style.left='37px';knob.style.top='37px'}joy.onpointerup=joyOff;joy.onpointercancel=joyOff;
+let look=document.querySelector('#look'),prev=null;look.onpointerdown=e=>{prev=[e.clientX,e.clientY];look.setPointerCapture(e.pointerId)};look.onpointermove=e=>{if(!prev||!active)return;yaw+=(e.clientX-prev[0])*.006;pitch=Math.max(-.8,Math.min(.8,pitch+(e.clientY-prev[1])*.004));prev=[e.clientX,e.clientY]};look.onpointerup=()=>prev=null;look.onpointercancel=()=>prev=null;
+document.querySelector('#fire').onclick=()=>{if(!active)return;let best=null,bd=.18;drones.forEach(d=>{if(!d.alive)return;let a=Math.atan2(d.x-x,-(d.z-z))-yaw;while(a>Math.PI)a-=2*Math.PI;while(a< -Math.PI)a+=2*Math.PI;let dist=Math.hypot(d.x-x,d.z-z);if(Math.abs(a)<bd&&dist<18){bd=Math.abs(a);best=d}});if(best){best.alive=false;score+=100;if(drones.every(d=>!d.alive)){document.querySelector('#hint').textContent='BRAVO ! Tous les drones ont été touchés. Recharge la page pour rejouer.'}}};
+document.querySelector('#relief').onchange=()=>{ground=terrain()};document.querySelector('#blur').onchange=e=>{canvas.style.filter=e.target.checked?'blur(.35px)':'none'};
+})();
+</script></body></html>
